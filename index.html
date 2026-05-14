@@ -1,0 +1,81 @@
+// Leśna Tajemnica — Service Worker
+// Wersja cache — zmień przy każdej aktualizacji
+const CACHE_NAME = 'lesna-tajemnica-v1';
+
+// Zasoby do cache'owania przy pierwszym uruchomieniu
+const ASSETS_TO_CACHE = [
+  './index.html',
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png',
+];
+
+// Fonty Google — cache przy pierwszym użyciu
+const FONT_CACHE = 'lesna-tajemnica-fonts-v1';
+
+// ── Instalacja: cache głównych zasobów ──
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => {
+      console.log('[SW] Caching app shell');
+      return cache.addAll(ASSETS_TO_CACHE);
+    }).then(() => self.skipWaiting())
+  );
+});
+
+// ── Aktywacja: usuń stare cache ──
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((cacheNames) => {
+      return Promise.all(
+        cacheNames
+          .filter((name) => name !== CACHE_NAME && name !== FONT_CACHE)
+          .map((name) => {
+            console.log('[SW] Deleting old cache:', name);
+            return caches.delete(name);
+          })
+      );
+    }).then(() => self.clients.claim())
+  );
+});
+
+// ── Fetch: Network first dla API, Cache first dla zasobów lokalnych ──
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+
+  // Fonty Google — cache-first (działają offline po pierwszym załadowaniu)
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    event.respondWith(
+      caches.open(FONT_CACHE).then((cache) => {
+        return cache.match(event.request).then((cached) => {
+          if (cached) return cached;
+          return fetch(event.request).then((response) => {
+            if (response.ok) cache.put(event.request, response.clone());
+            return response;
+          }).catch(() => cached || new Response('', { status: 408 }));
+        });
+      })
+    );
+    return;
+  }
+
+  // Zasoby lokalne — cache-first z fallback do sieci
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((response) => {
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        });
+      })
+    );
+    return;
+  }
+
+  // Reszta — sieć
+  event.respondWith(fetch(event.request));
+});

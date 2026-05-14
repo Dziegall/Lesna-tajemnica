@@ -1,0 +1,1453 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Leśna Tajemnica">
+<meta name="theme-color" content="#1a1208">
+<meta name="description" content="Gra terenowa — zbierz 20 dowodów ukrytych w lesie">
+
+<title>Leśna Tajemnica — Akta Śledztwa</title>
+
+<!-- PWA Manifest -->
+<link rel="manifest" href="manifest.json">
+
+<!-- Apple Touch Icons -->
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<!-- Fonty -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Oswald:wght@300;600&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --ink: #1a1208;
+    --paper: #f0e6c8;
+    --paper-dark: #d4c49a;
+    --paper-mid: #e8d9b0;
+    --red: #8b1a1a;
+    --red-bright: #c0392b;
+    --green-forest: #2d4a1e;
+    --green-mid: #4a7a32;
+    --amber: #b8860b;
+    --amber-light: #d4a017;
+    --stamp-red: #8b0000;
+    --shadow: rgba(26,18,8,0.4);
+    /* Bezpieczne obszary dla Androida z wcięciem */
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-top: env(safe-area-inset-top, 0px);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  html {
+    /* Zapobiegaj dostosowywaniu tekstu na iOS/Android */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    font-family: 'Courier Prime', monospace;
+    background: var(--ink);
+    min-height: 100vh;
+    min-height: 100dvh; /* dynamic viewport height dla Androida */
+    overflow-x: hidden;
+    position: relative;
+    /* Obsługa wcięcia górnego (np. notch) */
+    padding-top: var(--safe-top);
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse at 20% 80%, rgba(45,74,30,0.15) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 20%, rgba(26,18,8,0.8) 0%, transparent 60%),
+      repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(255,255,255,0.01) 2px,
+        rgba(255,255,255,0.01) 4px
+      );
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app {
+    max-width: 480px;
+    margin: 0 auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ── SCREENS ── */
+  .screen {
+    display: none;
+    min-height: 100vh;
+    min-height: 100dvh;
+    flex-direction: column;
+    padding: 0 0 40px;
+    animation: pageIn 0.4s ease;
+  }
+  .screen.active { display: flex; }
+
+  @keyframes pageIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── PAPER TEXTURE ── */
+  .paper {
+    background: var(--paper);
+    position: relative;
+    overflow: hidden;
+  }
+  .paper::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+    pointer-events: none;
+    mix-blend-mode: multiply;
+  }
+
+  /* ── HEADER ── */
+  .file-header {
+    background: var(--green-forest);
+    padding: 16px 20px 12px;
+    border-bottom: 4px solid var(--amber);
+    position: relative;
+  }
+  .file-header::after {
+    content: '';
+    position: absolute;
+    bottom: -8px;
+    left: 0; right: 0;
+    height: 4px;
+    background: var(--green-mid);
+  }
+  .file-label {
+    font-family: 'Oswald', sans-serif;
+    font-weight: 300;
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: var(--amber-light);
+    text-transform: uppercase;
+  }
+  .file-title {
+    font-family: 'Special Elite', cursive;
+    font-size: 26px;
+    color: var(--paper);
+    line-height: 1.1;
+    margin-top: 2px;
+  }
+  .file-subtitle {
+    font-family: 'Courier Prime', monospace;
+    font-size: 11px;
+    color: var(--paper-dark);
+    margin-top: 4px;
+    opacity: 0.7;
+  }
+
+  /* ── STATUS BAR ── */
+  .status-bar {
+    background: var(--ink);
+    padding: 10px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(184,134,11,0.3);
+  }
+  .status-item { text-align: center; }
+  .status-value {
+    font-family: 'Oswald', sans-serif;
+    font-weight: 600;
+    font-size: 22px;
+    color: var(--amber-light);
+  }
+  .status-label {
+    font-family: 'Courier Prime', monospace;
+    font-size: 9px;
+    color: rgba(240,230,200,0.5);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .status-divider {
+    width: 1px;
+    height: 30px;
+    background: rgba(184,134,11,0.2);
+  }
+
+  /* ── MAIN CONTENT ── */
+  .content-block {
+    margin: 20px 16px 0;
+    background: var(--paper);
+    border-radius: 2px;
+    padding: 20px;
+    position: relative;
+    box-shadow: 0 4px 20px var(--shadow), 2px 2px 0 var(--paper-dark) inset;
+  }
+  .content-block::before {
+    content: '';
+    position: absolute;
+    top: 0; bottom: 0; left: 0;
+    width: 4px;
+    background: var(--red);
+    border-radius: 2px 0 0 2px;
+  }
+
+  .block-title {
+    font-family: 'Oswald', sans-serif;
+    font-weight: 600;
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--red);
+    margin-bottom: 10px;
+    padding-left: 10px;
+  }
+
+  /* ── CODE INPUT ── */
+  .code-section {
+    margin: 20px 16px 0;
+    background: var(--paper);
+    border-radius: 2px;
+    padding: 22px 20px;
+    box-shadow: 0 4px 20px var(--shadow), 2px 2px 0 var(--paper-dark) inset;
+    position: relative;
+  }
+  .code-section::before {
+    content: '';
+    position: absolute;
+    top: 0; bottom: 0; left: 0;
+    width: 4px;
+    background: var(--green-forest);
+    border-radius: 2px 0 0 2px;
+  }
+
+  .code-label {
+    font-family: 'Special Elite', cursive;
+    font-size: 13px;
+    color: var(--ink);
+    margin-bottom: 12px;
+    padding-left: 10px;
+    line-height: 1.4;
+  }
+
+  .code-input-wrap {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding-left: 10px;
+  }
+
+  input[type="text"] {
+    flex: 1;
+    font-family: 'Special Elite', cursive;
+    /* ANDROID FIX: min 16px zapobiega automatycznemu zoomowi na focus */
+    font-size: 22px;
+    text-transform: uppercase;
+    letter-spacing: 4px;
+    background: var(--ink);
+    color: var(--amber-light);
+    border: none;
+    border-bottom: 2px solid var(--amber);
+    padding: 8px 12px;
+    outline: none;
+    border-radius: 1px;
+    caret-color: var(--amber-light);
+    /* Zapobiegaj autouzupełnianiu na Androidzie */
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  input[type="text"]::placeholder {
+    color: rgba(184,134,11,0.3);
+    letter-spacing: 2px;
+  }
+
+  .btn-submit {
+    background: var(--green-forest);
+    color: var(--amber-light);
+    border: none;
+    font-family: 'Oswald', sans-serif;
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 2px;
+    /* ANDROID FIX: min 44px obszar dotykowy */
+    padding: 12px 16px;
+    min-height: 44px;
+    cursor: pointer;
+    border-radius: 1px;
+    transition: background 0.15s, transform 0.1s;
+    text-transform: uppercase;
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+  .btn-submit:active { background: var(--green-mid); transform: scale(0.97); }
+
+  /* ── PUZZLE GRID ── */
+  .puzzle-section { margin: 20px 16px 0; }
+  .puzzle-title {
+    font-family: 'Special Elite', cursive;
+    font-size: 12px;
+    color: var(--paper-dark);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+  .puzzle-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+  }
+  .puzzle-cell {
+    aspect-ratio: 1;
+    border-radius: 2px;
+    position: relative;
+    overflow: hidden;
+    background: rgba(240,230,200,0.05);
+    border: 1px solid rgba(240,230,200,0.08);
+    transition: all 0.3s ease;
+  }
+  .puzzle-cell.found {
+    background: var(--paper);
+    border-color: var(--amber);
+    box-shadow: 0 0 8px rgba(184,134,11,0.3);
+  }
+  .puzzle-cell .cell-num {
+    position: absolute;
+    top: 3px; left: 4px;
+    font-size: 8px;
+    font-family: 'Courier Prime', monospace;
+    color: rgba(240,230,200,0.2);
+  }
+  .puzzle-cell.found .cell-num { color: var(--amber); opacity: 0.6; }
+  .puzzle-cell .cell-icon {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    opacity: 0;
+    transform: scale(0.5);
+    transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .puzzle-cell.found .cell-icon { opacity: 1; transform: scale(1); }
+
+  /* ── FOUND LOG ── */
+  .log-list {
+    padding-left: 10px;
+    list-style: none;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  .log-item {
+    font-size: 12px;
+    color: var(--ink);
+    padding: 6px 0;
+    border-bottom: 1px dashed var(--paper-dark);
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    line-height: 1.4;
+  }
+  .log-item:last-child { border-bottom: none; }
+  .log-time {
+    font-family: 'Courier Prime', monospace;
+    font-size: 10px;
+    color: var(--amber);
+    white-space: nowrap;
+    margin-top: 1px;
+  }
+  .log-empty {
+    font-size: 12px;
+    color: rgba(26,18,8,0.4);
+    font-style: italic;
+    padding-left: 10px;
+    padding-top: 4px;
+  }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed;
+    bottom: calc(70px + var(--safe-bottom) + 10px);
+    left: 50%;
+    transform: translateX(-50%) translateY(100px);
+    background: var(--ink);
+    color: var(--paper);
+    border: 1px solid var(--amber);
+    border-radius: 2px;
+    padding: 14px 24px;
+    font-family: 'Special Elite', cursive;
+    font-size: 15px;
+    text-align: center;
+    max-width: 300px;
+    width: calc(100% - 48px);
+    z-index: 1000;
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    pointer-events: none;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+  }
+  .toast.success { border-color: var(--green-mid); }
+  .toast.error { border-color: var(--red-bright); }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+  .toast-icon { font-size: 24px; display: block; margin-bottom: 4px; }
+  .toast-sub { font-size: 11px; font-family: 'Courier Prime', monospace; opacity: 0.7; margin-top: 4px; display: block; }
+
+  /* ── STAMP ── */
+  .stamp {
+    position: absolute;
+    font-family: 'Special Elite', cursive;
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    border: 2px solid;
+    padding: 4px 8px;
+    border-radius: 1px;
+    opacity: 0.25;
+    transform: rotate(-12deg);
+    pointer-events: none;
+  }
+  .stamp-red { color: var(--stamp-red); border-color: var(--stamp-red); }
+  .stamp-green { color: var(--green-forest); border-color: var(--green-forest); }
+
+  /* ── CLUES SCREEN ── */
+  .clue-card {
+    margin: 12px 16px 0;
+    background: var(--paper);
+    border-radius: 2px;
+    padding: 16px 16px 16px 20px;
+    box-shadow: 0 3px 12px var(--shadow);
+    border-left: 4px solid var(--amber);
+    position: relative;
+  }
+  .clue-code {
+    font-family: 'Special Elite', cursive;
+    font-size: 11px;
+    color: var(--amber);
+    letter-spacing: 3px;
+    margin-bottom: 6px;
+  }
+  .clue-text {
+    font-size: 13px;
+    color: var(--ink);
+    line-height: 1.5;
+  }
+  .clue-location {
+    font-size: 11px;
+    color: rgba(26,18,8,0.5);
+    margin-top: 6px;
+    font-style: italic;
+  }
+
+  /* ── NAV TABS ── */
+  .nav-tabs {
+    position: fixed;
+    bottom: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 480px;
+    display: flex;
+    background: rgba(10,8,4,0.97);
+    border-top: 1px solid rgba(184,134,11,0.2);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    z-index: 100;
+    /* ANDROID FIX: padding dla paska nawigacji systemowej */
+    padding-bottom: var(--safe-bottom);
+  }
+  .nav-tab {
+    flex: 1;
+    padding: 10px 4px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: rgba(240,230,200,0.3);
+    transition: color 0.2s;
+    font-family: 'Courier Prime', monospace;
+    font-size: 9px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    -webkit-tap-highlight-color: transparent;
+    /* ANDROID FIX: min dotykowy obszar */
+    min-height: 56px;
+    touch-action: manipulation;
+  }
+  .nav-tab.active { color: var(--amber-light); }
+  .nav-tab .tab-icon { font-size: 18px; }
+  .nav-tab .tab-badge {
+    background: var(--red);
+    color: white;
+    border-radius: 10px;
+    font-size: 8px;
+    padding: 1px 5px;
+    min-width: 16px;
+    text-align: center;
+    font-family: 'Oswald', sans-serif;
+    font-weight: 600;
+  }
+
+  /* ── WELCOME SCREEN ── */
+  #screen-welcome {
+    background: var(--ink);
+    justify-content: center;
+    align-items: center;
+    padding: 40px 24px;
+    text-align: center;
+    gap: 0;
+  }
+  .welcome-eye {
+    font-size: 64px;
+    margin-bottom: 8px;
+    animation: pulse 3s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.05); opacity: 0.85; }
+  }
+  .welcome-title {
+    font-family: 'Special Elite', cursive;
+    font-size: 32px;
+    color: var(--paper);
+    line-height: 1.1;
+    margin-bottom: 4px;
+  }
+  .welcome-subtitle {
+    font-family: 'Oswald', sans-serif;
+    font-weight: 300;
+    font-size: 12px;
+    letter-spacing: 5px;
+    color: var(--amber);
+    text-transform: uppercase;
+    margin-bottom: 32px;
+  }
+  .welcome-brief {
+    background: rgba(240,230,200,0.04);
+    border: 1px solid rgba(184,134,11,0.2);
+    border-radius: 2px;
+    padding: 20px;
+    text-align: left;
+    margin-bottom: 28px;
+    position: relative;
+  }
+  .welcome-brief h3 {
+    font-family: 'Special Elite', cursive;
+    font-size: 14px;
+    color: var(--amber-light);
+    margin-bottom: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .welcome-brief p {
+    font-size: 13px;
+    color: rgba(240,230,200,0.75);
+    line-height: 1.6;
+  }
+  .welcome-stamp {
+    position: absolute;
+    top: 12px; right: 12px;
+    font-family: 'Special Elite', cursive;
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    border: 2px solid var(--red);
+    color: var(--red);
+    padding: 3px 8px;
+    transform: rotate(8deg);
+    opacity: 0.6;
+  }
+  .name-input-wrap {
+    width: 100%;
+    margin-bottom: 20px;
+  }
+  .name-input-wrap label {
+    display: block;
+    font-family: 'Courier Prime', monospace;
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: rgba(240,230,200,0.5);
+    margin-bottom: 8px;
+    text-align: left;
+  }
+  .name-input-wrap input {
+    width: 100%;
+    text-align: center;
+    letter-spacing: 2px;
+    font-size: 18px;
+  }
+  .btn-start {
+    width: 100%;
+    background: var(--green-forest);
+    color: var(--paper);
+    border: none;
+    font-family: 'Special Elite', cursive;
+    font-size: 18px;
+    /* ANDROID FIX: wyższy przycisk = łatwiejszy dotyk */
+    padding: 18px;
+    min-height: 56px;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: background 0.15s, transform 0.1s;
+    letter-spacing: 2px;
+    border-bottom: 3px solid var(--amber);
+    touch-action: manipulation;
+  }
+  .btn-start:active { background: var(--green-mid); transform: scale(0.98); }
+
+  /* ── INSTALL BANNER ── */
+  #install-banner {
+    display: none;
+    position: fixed;
+    bottom: calc(60px + var(--safe-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 32px);
+    max-width: 448px;
+    background: var(--green-forest);
+    border: 1px solid var(--amber);
+    border-radius: 4px;
+    padding: 12px 16px;
+    z-index: 200;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+  }
+  #install-banner.visible { display: flex; }
+  .install-text {
+    flex: 1;
+    font-family: 'Courier Prime', monospace;
+    font-size: 12px;
+    color: var(--paper);
+    line-height: 1.4;
+  }
+  .install-text strong {
+    display: block;
+    font-family: 'Special Elite', cursive;
+    font-size: 14px;
+    color: var(--amber-light);
+    margin-bottom: 2px;
+  }
+  .btn-install {
+    background: var(--amber);
+    color: var(--ink);
+    border: none;
+    font-family: 'Oswald', sans-serif;
+    font-weight: 600;
+    font-size: 12px;
+    padding: 8px 14px;
+    border-radius: 2px;
+    cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+  .btn-install-close {
+    background: transparent;
+    border: none;
+    color: rgba(240,230,200,0.4);
+    font-size: 18px;
+    cursor: pointer;
+    padding: 4px;
+    touch-action: manipulation;
+  }
+
+  /* ── SCROLLABLE AREA ── */
+  .scroll-area {
+    flex: 1;
+    overflow-y: auto;
+    padding-bottom: calc(80px + var(--safe-bottom));
+    /* Smooth scrolling na iOS/Android */
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  /* ── STATS SCREEN ── */
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 10px;
+    border-bottom: 1px dashed var(--paper-dark);
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .stat-row:last-child { border-bottom: none; }
+  .stat-row .stat-val {
+    font-family: 'Special Elite', cursive;
+    font-size: 16px;
+    color: var(--red);
+  }
+
+  .progress-bar-wrap {
+    background: rgba(26,18,8,0.15);
+    border-radius: 2px;
+    height: 8px;
+    margin: 12px 10px 4px;
+    overflow: hidden;
+  }
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--green-forest), var(--green-mid));
+    border-radius: 2px;
+    transition: width 0.5s ease;
+  }
+  .progress-label {
+    text-align: right;
+    font-size: 10px;
+    color: rgba(26,18,8,0.5);
+    padding-right: 10px;
+    margin-bottom: 4px;
+    font-family: 'Courier Prime', monospace;
+  }
+
+  /* ── VICTORY ── */
+  .victory-screen {
+    background: var(--ink);
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 40px 24px;
+    gap: 16px;
+  }
+  .victory-icon { font-size: 72px; animation: bounce 1s ease infinite alternate; }
+  @keyframes bounce {
+    from { transform: translateY(0); }
+    to { transform: translateY(-10px); }
+  }
+  .victory-title {
+    font-family: 'Special Elite', cursive;
+    font-size: 28px;
+    color: var(--amber-light);
+  }
+  .victory-text {
+    font-size: 14px;
+    color: rgba(240,230,200,0.7);
+    line-height: 1.6;
+    max-width: 300px;
+  }
+  .btn-reset {
+    background: transparent;
+    color: rgba(240,230,200,0.3);
+    border: 1px solid rgba(240,230,200,0.15);
+    font-family: 'Courier Prime', monospace;
+    font-size: 11px;
+    padding: 12px 20px;
+    min-height: 44px;
+    cursor: pointer;
+    border-radius: 2px;
+    letter-spacing: 1px;
+    margin-top: 24px;
+    touch-action: manipulation;
+  }
+
+  /* ── ADMIN SCREEN ── */
+  .admin-section {
+    margin: 16px;
+    background: rgba(240,230,200,0.04);
+    border: 1px solid rgba(184,134,11,0.15);
+    border-radius: 2px;
+    padding: 16px;
+  }
+  .admin-title {
+    font-family: 'Oswald', sans-serif;
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--amber);
+    margin-bottom: 12px;
+  }
+  .code-chip {
+    display: inline-block;
+    background: rgba(240,230,200,0.08);
+    border: 1px solid rgba(184,134,11,0.2);
+    color: var(--amber-light);
+    font-family: 'Special Elite', cursive;
+    font-size: 13px;
+    letter-spacing: 2px;
+    padding: 4px 10px;
+    margin: 3px;
+    border-radius: 1px;
+  }
+  .code-chip.used {
+    opacity: 0.3;
+    text-decoration: line-through;
+  }
+  .admin-note {
+    font-size: 11px;
+    color: rgba(240,230,200,0.4);
+    line-height: 1.5;
+    font-family: 'Courier Prime', monospace;
+  }
+  .hidden-trigger {
+    position: fixed;
+    bottom: calc(70px + var(--safe-bottom));
+    right: 12px;
+    width: 44px; height: 44px;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 200;
+  }
+  .admin-btn {
+    background: rgba(139,26,26,0.3);
+    color: var(--paper);
+    border: 1px solid var(--red);
+    font-family: 'Courier Prime', monospace;
+    font-size: 11px;
+    padding: 12px 16px;
+    min-height: 44px;
+    cursor: pointer;
+    border-radius: 1px;
+    width: 100%;
+    margin-top: 12px;
+    letter-spacing: 1px;
+    touch-action: manipulation;
+  }
+
+  /* ── OFFLINE INDICATOR ── */
+  #offline-bar {
+    display: none;
+    background: var(--red);
+    color: var(--paper);
+    text-align: center;
+    font-family: 'Courier Prime', monospace;
+    font-size: 11px;
+    padding: 6px;
+    letter-spacing: 1px;
+  }
+  #offline-bar.visible { display: block; }
+</style>
+</head>
+<body>
+
+<!-- Pasek offline -->
+<div id="offline-bar">📡 Tryb offline — gra działa bez internetu</div>
+
+<div class="app">
+
+  <!-- ══ WELCOME ══ -->
+  <div id="screen-welcome" class="screen active">
+    <div class="welcome-eye">🔍</div>
+    <div class="welcome-title">Leśna Tajemnica</div>
+    <div class="welcome-subtitle">Akta śledztwa nr 001</div>
+
+    <div class="welcome-brief">
+      <div class="welcome-stamp">Tajne</div>
+      <h3>Odprawa detektywa</h3>
+      <p>W lesie ukryto <strong>20 zaszyfrowanych kartek</strong>. Każda zawiera kod dostępu do akt śledztwa. Zbierz wszystkie dowody, zanim sprawa zostanie zamknięta.</p>
+    </div>
+
+    <div class="name-input-wrap">
+      <label>Kryptonim detektywa</label>
+      <input type="text" id="detective-name" placeholder="TWÓJ PSEUDONIM" maxlength="16"
+             autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+    </div>
+
+    <button class="btn-start" onclick="startGame()">▶ Otwórz akta śledztwa</button>
+  </div>
+
+  <!-- ══ MAIN ══ -->
+  <div id="screen-main" class="screen">
+    <div class="file-header">
+      <div class="file-label">Posterunek Leśny · Wydział Śledczy</div>
+      <div class="file-title">Leśna Tajemnica</div>
+      <div class="file-subtitle" id="header-detective">Det. ░░░░░ · Sprawa w toku</div>
+    </div>
+
+    <div class="status-bar">
+      <div class="status-item">
+        <div class="status-value" id="stat-found">0</div>
+        <div class="status-label">Dowody</div>
+      </div>
+      <div class="status-divider"></div>
+      <div class="status-item">
+        <div class="status-value" id="stat-remaining">20</div>
+        <div class="status-label">Pozostało</div>
+      </div>
+      <div class="status-divider"></div>
+      <div class="status-item">
+        <div class="status-value" id="stat-points">0</div>
+        <div class="status-label">Punkty</div>
+      </div>
+    </div>
+
+    <div class="scroll-area">
+      <!-- Code input -->
+      <div class="code-section">
+        <div class="code-label">Wpisz kod z kartki znalezionej w lesie:</div>
+        <div class="code-input-wrap">
+          <input type="text" id="code-input" placeholder="ABC12" maxlength="5"
+                 autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"
+                 oninput="this.value = this.value.toUpperCase()"
+                 onkeypress="if(event.key==='Enter') submitCode()">
+          <button class="btn-submit" onclick="submitCode()">WPISZ</button>
+        </div>
+      </div>
+
+      <!-- Puzzle grid -->
+      <div class="puzzle-section">
+        <div class="puzzle-title">🗂 Mapa dowodów · kliknij na znaleziony</div>
+        <div class="puzzle-grid" id="puzzle-grid"></div>
+      </div>
+
+      <!-- Found log -->
+      <div class="content-block" style="margin-top:16px;">
+        <div class="block-title">📋 Dziennik śledztwa</div>
+        <ul class="log-list" id="log-list">
+          <li class="log-empty">Brak wpisów. Znajdź pierwszą kartkę!</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Nav -->
+    <div class="nav-tabs">
+      <button class="nav-tab active" onclick="switchTab('main')" id="tab-main">
+        <span class="tab-icon">🔍</span>
+        <span>Śledztwo</span>
+      </button>
+      <button class="nav-tab" onclick="switchTab('clues')" id="tab-clues">
+        <span class="tab-icon">📄</span>
+        <span>Wskazówki</span>
+      </button>
+      <button class="nav-tab" onclick="switchTab('stats')" id="tab-stats">
+        <span class="tab-icon">📊</span>
+        <span>Statystyki</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ══ CLUES ══ -->
+  <div id="screen-clues" class="screen">
+    <div class="file-header">
+      <div class="file-label">Wydział Śledczy · Dowody</div>
+      <div class="file-title">Zebrane Wskazówki</div>
+      <div class="file-subtitle">Fragmenty układanki leśnego sekretu</div>
+    </div>
+
+    <div class="scroll-area" id="clues-list" style="padding: 0 0 calc(80px + var(--safe-bottom));">
+      <div style="padding:40px 20px; text-align:center; font-family:'Courier Prime',monospace; font-size:13px; color:rgba(240,230,200,0.3);">
+        Nie znaleziono jeszcze żadnych wskazówek.<br>Szukaj kartek w lesie!
+      </div>
+    </div>
+
+    <div class="nav-tabs">
+      <button class="nav-tab" onclick="switchTab('main')" id="tab-main2">
+        <span class="tab-icon">🔍</span>
+        <span>Śledztwo</span>
+      </button>
+      <button class="nav-tab active" onclick="switchTab('clues')" id="tab-clues2">
+        <span class="tab-icon">📄</span>
+        <span>Wskazówki</span>
+      </button>
+      <button class="nav-tab" onclick="switchTab('stats')" id="tab-stats2">
+        <span class="tab-icon">📊</span>
+        <span>Statystyki</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ══ STATS ══ -->
+  <div id="screen-stats" class="screen">
+    <div class="file-header">
+      <div class="file-label">Wydział Śledczy · Raport</div>
+      <div class="file-title">Podsumowanie</div>
+      <div class="file-subtitle" id="stats-detective-name">Detektyw ░░░░░</div>
+    </div>
+
+    <div class="scroll-area" style="padding-bottom:calc(80px + var(--safe-bottom));">
+      <div class="content-block" style="margin-top:20px;">
+        <div class="block-title">📈 Postęp śledztwa</div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar" id="progress-bar" style="width:0%"></div>
+        </div>
+        <div class="progress-label" id="progress-label">0 / 20 dowodów</div>
+
+        <div class="stat-row">
+          <span>Zebrane dowody</span>
+          <span class="stat-val" id="s-found">0</span>
+        </div>
+        <div class="stat-row">
+          <span>Zdobyte punkty</span>
+          <span class="stat-val" id="s-points">0</span>
+        </div>
+        <div class="stat-row">
+          <span>Czas śledztwa</span>
+          <span class="stat-val" id="s-time">00:00</span>
+        </div>
+        <div class="stat-row">
+          <span>Błędne kody</span>
+          <span class="stat-val" id="s-errors">0</span>
+        </div>
+        <div class="stat-row">
+          <span>Ranga detektywa</span>
+          <span class="stat-val" id="s-rank">Stażysta</span>
+        </div>
+      </div>
+
+      <div class="content-block" style="margin-top:12px;">
+        <div class="block-title">🏆 Rangi detektywów</div>
+        <div style="padding-left:10px; font-size:12px; line-height:2; color:var(--ink);">
+          <div>🔰 Stażysta — 0 dowodów</div>
+          <div>🕵️ Inspektor — 5 dowodów</div>
+          <div>🔎 Starszy Inspektor — 10 dowodów</div>
+          <div>📁 Komisarz — 15 dowodów</div>
+          <div>🌟 Naczelny Detektyw — 20 dowodów</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nav-tabs">
+      <button class="nav-tab" onclick="switchTab('main')" id="tab-main3">
+        <span class="tab-icon">🔍</span>
+        <span>Śledztwo</span>
+      </button>
+      <button class="nav-tab" onclick="switchTab('clues')" id="tab-clues3">
+        <span class="tab-icon">📄</span>
+        <span>Wskazówki</span>
+      </button>
+      <button class="nav-tab active" onclick="switchTab('stats')" id="tab-stats3">
+        <span class="tab-icon">📊</span>
+        <span>Statystyki</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ══ VICTORY ══ -->
+  <div id="screen-victory" class="screen victory-screen">
+    <div class="victory-icon">🏆</div>
+    <div class="victory-title">Sprawa rozwiązana!</div>
+    <div class="victory-text" id="victory-text">
+      Zebrałeś wszystkie dowody i rozwiązałeś Leśną Tajemnicę. Twoja ranga: Naczelny Detektyw!
+    </div>
+    <div style="font-family:'Special Elite',cursive; font-size:40px; color:var(--amber-light);" id="victory-points"></div>
+    <button class="btn-reset" onclick="resetGame()">↺ Nowe śledztwo</button>
+  </div>
+
+  <!-- Hidden admin trigger -->
+  <div class="hidden-trigger" id="admin-trigger" onclick="handleAdminTap()"></div>
+
+  <!-- ══ ADMIN OVERLAY ══ -->
+  <div id="admin-overlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.9); z-index:500; overflow-y:auto; padding:20px; padding-top:calc(20px + var(--safe-top)); padding-bottom:calc(20px + var(--safe-bottom));">
+    <div style="max-width:480px; margin:0 auto;">
+      <div style="font-family:'Special Elite',cursive; font-size:20px; color:var(--amber-light); margin-bottom:16px; text-align:center;">
+        🔐 Panel Organizatora
+      </div>
+      <div class="admin-section">
+        <div class="admin-title">Lista wszystkich kodów</div>
+        <div id="admin-codes"></div>
+        <p class="admin-note" style="margin-top:12px;">Każdy kod to 5 znaków. Drukuj je na karteczkach i przywiązuj do drzew. Możesz je edytować w kodzie HTML gry (tablica CODES).</p>
+      </div>
+      <div class="admin-section">
+        <div class="admin-title">Reset gry</div>
+        <p class="admin-note">Usuwa wszystkie postępy wszystkich graczy na tym urządzeniu.</p>
+        <button class="admin-btn" onclick="resetGame(); toggleAdmin();">⚠️ Resetuj wszystko</button>
+      </div>
+      <button class="admin-btn" style="margin-top:8px;" onclick="toggleAdmin()">✕ Zamknij panel</button>
+    </div>
+  </div>
+
+</div><!-- /app -->
+
+<!-- Banner "Zainstaluj aplikację" -->
+<div id="install-banner">
+  <div class="install-text">
+    <strong>📲 Zainstaluj aplikację</strong>
+    Dodaj do ekranu głównego — działa offline!
+  </div>
+  <button class="btn-install" onclick="installApp()">Zainstaluj</button>
+  <button class="btn-install-close" onclick="dismissInstall()">✕</button>
+</div>
+
+<!-- ── TOAST ── -->
+<div class="toast" id="toast">
+  <span class="toast-icon" id="toast-icon"></span>
+  <span id="toast-msg"></span>
+  <span class="toast-sub" id="toast-sub"></span>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  KONFIGURACJA — edytuj tutaj kody i wskazówki
+// ═══════════════════════════════════════════════
+const CODES = [
+  { code: "DĄB01", points: 10, emoji: "🌳", clue: "Przy starym dębie znaleziono ślady butów. Ktoś tu stał przez dłuższy czas...", location: "Stary Dąb (pkt A)" },
+  { code: "WOD02", points: 15, emoji: "💧", clue: "Nad strumykiem leżała mokra kartka. Kto ją tu zostawił przed deszczem?", location: "Strumyk (pkt B)" },
+  { code: "GRZ03", points: 10, emoji: "🍄", clue: "Grzyby rosną tu wyjątkowo gęsto. Pod największym — fragment mapy.", location: "Grzyby (pkt C)" },
+  { code: "KAM04", points: 20, emoji: "🪨", clue: "Pod głazem ukryto metalową puszkę. W środku — notatka w obcym języku.", location: "Głaz (pkt D)" },
+  { code: "WIL05", points: 10, emoji: "🐺", clue: "Świeże ślady wilka prowadzą ku północy. Co wypłoszyło go z matecznika?", location: "Ślady (pkt E)" },
+  { code: "JAB06", points: 15, emoji: "🍎", clue: "Stara jabłoń z wyrytymi inicjałami: K.W. 1987. Kto to był?", location: "Jabłoń (pkt F)" },
+  { code: "MGŁ07", points: 20, emoji: "🌫️", clue: "W mglisty poranek ktoś widział tu sylwetkę. Nikt jej nie rozpoznał.", location: "Polana (pkt G)" },
+  { code: "GNI08", points: 10, emoji: "🪺", clue: "Gniazdo porzucone w środku lata. Pisklęta zniknęły bez śladu.", location: "Gniazdo (pkt H)" },
+  { code: "KRO09", points: 15, emoji: "🦌", clue: "Rogacizna przetarła tu ścieżkę. Idąc nią, trafisz do... serca sprawy?", location: "Ścieżka (pkt I)" },
+  { code: "STA10", points: 20, emoji: "🌙", clue: "Staw w księżycową noc wygląda jak lustro. W odbiciu — prawda.", location: "Staw (pkt J)" },
+  { code: "BRZ11", points: 10, emoji: "🌿", clue: "Brzoza z białą korą skrywa rysunek węglem. Twarz bez oczu.", location: "Brzoza (pkt K)" },
+  { code: "PNI12", points: 15, emoji: "🪵", clue: "Na spróchniałym pniu rosną mchy trzech gatunków. Środkowy jest fałszywy.", location: "Pniak (pkt L)" },
+  { code: "PLU13", points: 10, emoji: "🌧️", clue: "Po deszczu ziemia tu pęka inaczej. Pod spodem — coś twardego.", location: "Muliste zagłębienie (pkt M)" },
+  { code: "CHR14", points: 20, emoji: "🦊", clue: "Lisia nora z dwoma wejściami. Jedno prowadzi donikąd, drugie — dalej.", location: "Nora (pkt N)" },
+  { code: "SKA15", points: 15, emoji: "🧗", clue: "Skałki pokryte porostami. Na najwyższym — krzyżyk narysowany kredą.", location: "Skałki (pkt O)" },
+  { code: "POL16", points: 10, emoji: "🌾", clue: "Na polanie rośnie tylko jeden gatunek trawy. Geometryczny okrąg. Przypadek?", location: "Polana centralna (pkt P)" },
+  { code: "TAJ17", points: 25, emoji: "🗝️", clue: "Klucz zawieszony na gałęzi. Stary, zardzewiały. Do czego pasuje?", location: "Drzewo z kluczem (pkt Q)" },
+  { code: "CIE18", points: 20, emoji: "👁️", clue: "O zachodzie słońca cień sosny wskazuje dokładnie na północ. Ktoś to zaplanował.", location: "Stara Sosna (pkt R)" },
+  { code: "SZE19", points: 15, emoji: "🌲", clue: "Szept wiatru w tym miejscu brzmi jak litera... S. Przypadek lingwistyczny?", location: "Świerkowy zakątek (pkt S)" },
+  { code: "FIN20", points: 50, emoji: "🏆", clue: "OSTATNI DOWÓD: Leśna tajemnica rozwiązana. Las ma oczy — i pamięta każdego, kto go szanuje.", location: "Cel końcowy (pkt T)" },
+];
+
+const RANKS = [
+  { min: 0,  name: "🔰 Stażysta" },
+  { min: 5,  name: "🕵️ Inspektor" },
+  { min: 10, name: "🔎 Starszy Inspektor" },
+  { min: 15, name: "📁 Komisarz" },
+  { min: 20, name: "🌟 Naczelny Detektyw" },
+];
+
+// ═══════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════
+let state = {
+  detective: "",
+  found: [],
+  points: 0,
+  errors: 0,
+  startTime: null,
+  log: [],
+};
+
+function saveState() {
+  try { localStorage.setItem("lesna-tajemnica-v2", JSON.stringify(state)); } catch(e) {}
+}
+function loadState() {
+  try {
+    const s = localStorage.getItem("lesna-tajemnica-v2");
+    if (s) state = JSON.parse(s);
+  } catch(e) {}
+}
+
+// ═══════════════════════════════════════════════
+//  PWA — SERVICE WORKER
+// ═══════════════════════════════════════════════
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .then(reg => console.log('[PWA] SW registered:', reg.scope))
+      .catch(err => console.warn('[PWA] SW failed:', err));
+  });
+}
+
+// ═══════════════════════════════════════════════
+//  PWA — INSTALL BANNER
+// ═══════════════════════════════════════════════
+let deferredInstallPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  // Pokaż banner tylko jeśli gra się zaczęła (nie przy pierwszym otwarciu)
+  if (state.startTime) {
+    setTimeout(() => showInstallBanner(), 2000);
+  }
+});
+
+function showInstallBanner() {
+  if (deferredInstallPrompt && !sessionStorage.getItem('install-dismissed')) {
+    document.getElementById('install-banner').classList.add('visible');
+  }
+}
+
+async function installApp() {
+  if (!deferredInstallPrompt) return;
+  document.getElementById('install-banner').classList.remove('visible');
+  deferredInstallPrompt.prompt();
+  const { outcome } = await deferredInstallPrompt.userChoice;
+  console.log('[PWA] Install outcome:', outcome);
+  deferredInstallPrompt = null;
+}
+
+function dismissInstall() {
+  document.getElementById('install-banner').classList.remove('visible');
+  sessionStorage.setItem('install-dismissed', '1');
+}
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  document.getElementById('install-banner').classList.remove('visible');
+  showToast('success', '📲', 'Aplikacja zainstalowana!', 'Leśna Tajemnica jest teraz na ekranie głównym');
+});
+
+// ═══════════════════════════════════════════════
+//  OFFLINE INDICATOR
+// ═══════════════════════════════════════════════
+function updateOnlineStatus() {
+  const bar = document.getElementById('offline-bar');
+  if (!navigator.onLine) {
+    bar.classList.add('visible');
+  } else {
+    bar.classList.remove('visible');
+  }
+}
+window.addEventListener('online', updateOnlineStatus);
+window.addEventListener('offline', updateOnlineStatus);
+
+// ═══════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════
+loadState();
+updateOnlineStatus();
+
+if (state.detective && state.startTime) {
+  showMainGame();
+} else {
+  document.getElementById("screen-welcome").classList.add("active");
+}
+
+// Build admin codes list
+const adminCodesEl = document.getElementById("admin-codes");
+CODES.forEach(c => {
+  const chip = document.createElement("span");
+  chip.className = "code-chip";
+  chip.id = "admin-chip-" + c.code;
+  chip.textContent = c.code;
+  adminCodesEl.appendChild(chip);
+});
+
+// Admin: 5-tap hidden trigger
+let adminTaps = 0, adminTimer;
+function handleAdminTap() {
+  adminTaps++;
+  clearTimeout(adminTimer);
+  adminTimer = setTimeout(() => { adminTaps = 0; }, 1500);
+  if (adminTaps >= 5) { adminTaps = 0; toggleAdmin(); }
+}
+
+// Timer
+setInterval(updateTimer, 1000);
+
+// ═══════════════════════════════════════════════
+//  GAME FUNCTIONS
+// ═══════════════════════════════════════════════
+function startGame() {
+  const name = document.getElementById("detective-name").value.trim() || "Anonim";
+  state.detective = name.toUpperCase();
+  state.startTime = Date.now();
+  saveState();
+  showMainGame();
+  // Pokaż banner instalacji po chwili
+  setTimeout(() => showInstallBanner(), 3000);
+}
+
+function showMainGame() {
+  document.getElementById("screen-welcome").classList.remove("active");
+  document.getElementById("screen-main").classList.add("active");
+  buildPuzzleGrid();
+  updateUI();
+  switchTab("main");
+}
+
+function submitCode() {
+  const input = document.getElementById("code-input");
+  const val = input.value.trim().toUpperCase();
+  input.value = "";
+  // Schowaj klawiaturę na Androidzie
+  input.blur();
+
+  if (!val) return;
+
+  const entry = CODES.find(c => c.code === val);
+
+  if (!entry) {
+    state.errors++;
+    saveState();
+    showToast("error", "❌", "Nieznany kod", "Sprawdź dokładnie litery i cyfry");
+    updateStatsScreen();
+    return;
+  }
+
+  if (state.found.includes(val)) {
+    showToast("error", "📋", "Już zarejestrowano", "Ten dowód jest już w aktach");
+    return;
+  }
+
+  // SUCCESS
+  state.found.push(val);
+  state.points += entry.points;
+  const now = new Date();
+  const timeStr = now.getHours().toString().padStart(2,'0') + ":" + now.getMinutes().toString().padStart(2,'0');
+  state.log.unshift({ code: val, emoji: entry.emoji, location: entry.location, time: timeStr, points: entry.points });
+  saveState();
+
+  const cell = document.getElementById("cell-" + entry.code);
+  if (cell) cell.classList.add("found");
+
+  const chip = document.getElementById("admin-chip-" + entry.code);
+  if (chip) chip.classList.add("used");
+
+  showToast("success", entry.emoji, "+" + entry.points + " pkt — " + entry.location, entry.clue.substring(0, 60) + "...");
+  updateUI();
+
+  if (state.found.length === CODES.length) {
+    setTimeout(showVictory, 1200);
+  }
+}
+
+function updateUI() {
+  const found = state.found.length;
+  const total = CODES.length;
+
+  document.getElementById("stat-found").textContent = found;
+  document.getElementById("stat-remaining").textContent = total - found;
+  document.getElementById("stat-points").textContent = state.points;
+  document.getElementById("header-detective").textContent =
+    "Det. " + (state.detective || "░░░░░") + " · Sprawa w toku";
+
+  updateLog();
+  updateClues();
+  updateStatsScreen();
+}
+
+function updateLog() {
+  const el = document.getElementById("log-list");
+  if (state.log.length === 0) {
+    el.innerHTML = '<li class="log-empty">Brak wpisów. Znajdź pierwszą kartkę!</li>';
+    return;
+  }
+  el.innerHTML = state.log.slice(0,30).map(item => `
+    <li class="log-item">
+      <span>${item.emoji}</span>
+      <div>
+        <div>${item.location} <strong>+${item.points}pkt</strong></div>
+        <div class="log-time">Godz. ${item.time} · Kod: ${item.code}</div>
+      </div>
+    </li>
+  `).join("");
+}
+
+function updateClues() {
+  const el = document.getElementById("clues-list");
+  if (state.found.length === 0) {
+    el.innerHTML = '<div style="padding:40px 20px; text-align:center; font-family:\'Courier Prime\',monospace; font-size:13px; color:rgba(240,230,200,0.3);">Nie znaleziono jeszcze żadnych wskazówek.<br>Szukaj kartek w lesie!</div>';
+    return;
+  }
+  el.innerHTML = state.log.map((item) => {
+    const entry = CODES.find(c => c.code === item.code);
+    return `
+      <div class="clue-card">
+        <div class="clue-code">Dowód #${String(state.found.indexOf(item.code)+1).padStart(2,'0')} · ${item.code}</div>
+        <div style="font-size:24px; margin-bottom:8px;">${item.emoji}</div>
+        <div class="clue-text">${entry ? entry.clue : ""}</div>
+        <div class="clue-location">📍 ${item.location} · Godz. ${item.time}</div>
+      </div>
+    `;
+  }).join("");
+}
+
+function updateStatsScreen() {
+  const found = state.found.length;
+  const total = CODES.length;
+  const pct = Math.round((found / total) * 100);
+  const rank = [...RANKS].reverse().find(r => found >= r.min);
+
+  document.getElementById("s-found").textContent = found + " / " + total;
+  document.getElementById("s-points").textContent = state.points;
+  document.getElementById("s-errors").textContent = state.errors;
+  document.getElementById("s-rank").textContent = rank ? rank.name : "🔰 Stażysta";
+  document.getElementById("progress-bar").style.width = pct + "%";
+  document.getElementById("progress-label").textContent = found + " / " + total + " dowodów (" + pct + "%)";
+  document.getElementById("stats-detective-name").textContent = "Detektyw " + (state.detective || "░░░░░");
+}
+
+function updateTimer() {
+  if (!state.startTime) return;
+  const elapsed = Math.floor((Date.now() - state.startTime) / 1000);
+  const h = Math.floor(elapsed / 3600);
+  const m = Math.floor((elapsed % 3600) / 60);
+  const s = elapsed % 60;
+  const str = h > 0
+    ? h + ":" + String(m).padStart(2,'0') + ":" + String(s).padStart(2,'0')
+    : String(m).padStart(2,'0') + ":" + String(s).padStart(2,'0');
+  const el = document.getElementById("s-time");
+  if (el) el.textContent = str;
+}
+
+function buildPuzzleGrid() {
+  const grid = document.getElementById("puzzle-grid");
+  grid.innerHTML = "";
+  CODES.forEach((entry, i) => {
+    const cell = document.createElement("div");
+    cell.className = "puzzle-cell" + (state.found.includes(entry.code) ? " found" : "");
+    cell.id = "cell-" + entry.code;
+    cell.innerHTML = `<span class="cell-num">${i+1}</span><span class="cell-icon">${entry.emoji}</span>`;
+    grid.appendChild(cell);
+  });
+}
+
+function showVictory() {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById("screen-victory").classList.add("active");
+  document.getElementById("victory-text").textContent =
+    `Detektyw ${state.detective} rozwiązał Leśną Tajemnicę! Zebrano wszystkie 20 dowodów. Brawo!`;
+  document.getElementById("victory-points").textContent = state.points + " pkt";
+}
+
+function resetGame() {
+  state = { detective: "", found: [], points: 0, errors: 0, startTime: null, log: [] };
+  saveState();
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById("screen-welcome").classList.add("active");
+  document.getElementById("detective-name").value = "";
+  document.querySelectorAll(".code-chip").forEach(c => c.classList.remove("used"));
+}
+
+// ═══════════════════════════════════════════════
+//  UI HELPERS
+// ═══════════════════════════════════════════════
+let toastTimer;
+function showToast(type, icon, msg, sub) {
+  const t = document.getElementById("toast");
+  t.className = "toast " + type;
+  document.getElementById("toast-icon").textContent = icon;
+  document.getElementById("toast-msg").textContent = msg;
+  document.getElementById("toast-sub").textContent = sub || "";
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 3500);
+}
+
+function switchTab(tab) {
+  const screens = { main: "screen-main", clues: "screen-clues", stats: "screen-stats" };
+  document.querySelectorAll(".screen").forEach(s => {
+    if (["screen-main","screen-clues","screen-stats"].includes(s.id)) s.classList.remove("active");
+  });
+  document.getElementById(screens[tab]).classList.add("active");
+
+  ["main","clues","stats"].forEach(t => {
+    ["","2","3"].forEach(suffix => {
+      const el = document.getElementById("tab-"+t+suffix);
+      if (el) el.classList.toggle("active", t === tab);
+    });
+  });
+
+  if (tab === "clues") updateClues();
+  if (tab === "stats") updateStatsScreen();
+}
+
+function toggleAdmin() {
+  const overlay = document.getElementById("admin-overlay");
+  overlay.style.display = overlay.style.display === "none" ? "block" : "none";
+}
+</script>
+</body>
+</html>
